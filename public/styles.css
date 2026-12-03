@@ -746,3 +746,32 @@ dialog::backdrop { background: rgba(11, 27, 58, .55); backdrop-filter: blur(3px)
 .doc-edit-list li > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .doc-edit-list li.is-new { border-style: dashed; }
 @media (min-width: 720px) { .doc-grid { grid-template-columns: repeat(2, 1fr); } }
+
+
+/* ---------- Ayuda de precio del catálogo en el formulario de cliente ---------- */
+.price-hint { display: block; margin-top: 6px; font-size: .8rem; line-height: 1.4; font-weight: 400; }
+.price-hint:empty { display: none; }
+.price-hint button { all: unset; cursor: pointer; color: var(--primary); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.price-hint button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 3px; }
+
+
+/* ---------- Editor de catálogo y zonas (administración) ---------- */
+.cat-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cat-dirty { margin: -6px 0 14px; padding: 8px 12px; border-radius: 8px; background: var(--warn-bg, #fff6e0); color: var(--warn, #8a5a00); font-size: .88rem; font-weight: 600; }
+.cat-group { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; display: grid; gap: 10px; }
+.cat-group__head { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.cat-gname { font-weight: 700; flex: 1; min-width: 0; }
+.cat-row { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); position: relative; }
+.cat-cell { display: grid; gap: 4px; font-size: .75rem; color: var(--muted, #5b6b86); min-width: 0; }
+.cat-cell input[type="text"], .cat-cell input[type="number"], .cat-cell select { width: 100%; }
+.cat-cell--name { grid-column: 1 / -1; }
+.cat-cell--check { display: flex; align-items: center; gap: 8px; align-self: end; padding-bottom: 10px; font-size: .85rem; color: var(--ink); }
+.cat-cell--check input { width: auto; }
+.cat-del { justify-self: end; align-self: end; }
+.cat-row--zone { grid-template-columns: 1fr auto; align-items: center; }
+.cat-zones { display: grid; gap: 8px; }
+@media (min-width: 900px) {
+  .cat-row { grid-template-columns: minmax(220px, 2.2fr) 110px 120px 130px 130px auto; align-items: end; }
+  .cat-cell--name { grid-column: auto; }
+  .cat-zones { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+}

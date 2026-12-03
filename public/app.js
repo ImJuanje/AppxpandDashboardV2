@@ -27,8 +27,89 @@
   const ST = Object.fromEntries(STATUSES.map(s => [s.id, s]));
   const OPEN = ['nuevo', 'contactado', 'reunion', 'propuesta'];
   const TYPES = ['Peluquería o estética', 'Restaurante o bar', 'Tienda', 'Servicios (reformas, talleres, clínicas…)', 'Otro'];
-  const SERVICES = ['Página web', 'Optimización de perfil de Google', 'Paquete lanzadera', 'Por definir'];
-  const CITIES = ['Albacete', 'Ciudad Real', 'Alicante', 'Otra'];
+  /* ============================================================
+     CATÁLOGO COMERCIAL 2026–2027 (precios sin IVA)
+     price   → rellena «Valor estimado» (editable a mano)
+     from    → precio «desde»: orientativo, se confirma en el presupuesto
+     monthly → cuota mensual aparte: no se suma al valor
+     plan    → plan de mantenimiento: rellena el importe del pack prepago
+     Los nombres tienen que coincidir con SERVICES de netlify/functions/api.mjs.
+     ============================================================ */
+  const DEFAULT_CATALOG = [
+    { group: "Páginas web", items: [
+      { name: "Web Básico (landing page)", price: 337 },
+      { name: "Pack Inicial (web corporativa)", price: 649 },
+      { name: "Pack Pro (IA + métricas)", price: 1189 },
+      { name: "Paquete lanzadera", price: 330, monthly: 29 },
+      { name: "Página web" }
+    ] },
+    { group: "Impulso 2027 (enero)", items: [
+      { name: "Impulso 2027: Reinicia", price: 199 },
+      { name: "Impulso 2027: Crece", price: 449 },
+      { name: "Impulso 2027: Digitaliza", price: 699, from: true }
+    ] },
+    { group: "AppXpand Gestión", items: [
+      { name: "Gestión: primera herramienta", price: 390, from: true },
+      { name: "Gestión: herramienta extra", price: 150, from: true },
+      { name: "Gestión: línea completa", price: 690, monthly: 29, from: true },
+      { name: "Gestión: mantenimiento de la herramienta", monthly: 29, from: true }
+    ] },
+    { group: "AppXpand Ventas", items: [
+      { name: "Ventas: catálogo digital", price: 249, from: true },
+      { name: "Ventas: tienda online", price: 790, from: true },
+      { name: "Ventas: asistente de IA", price: 190, from: true },
+      { name: "Ventas: línea completa", price: 1090, from: true }
+    ] },
+    { group: "AppXpand Visibilidad", items: [
+      { name: "Optimización de perfil de Google", price: 199, from: true },
+      { name: "Visibilidad: línea completa", price: 490, monthly: 39, from: true },
+      { name: "Visibilidad: suscripción de seguimiento", monthly: 39, from: true }
+    ] },
+    { group: "Soluciones por sector", items: [
+      { name: "TallerAppXpand" },
+      { name: "Obras" },
+      { name: "Carta digital: 1 mes", price: 13 },
+      { name: "Carta digital: 3 meses", price: 35 },
+      { name: "Carta digital: 6 meses", price: 65 },
+      { name: "Carta digital: 12 meses", price: 110 }
+    ] },
+    { group: "Mantenimiento web", items: [
+      { name: "Mantenimiento Básico", monthly: 39.99, plan: 'basico' },
+      { name: "Mantenimiento Avanzado", monthly: 69.99, plan: 'avanzado' },
+      { name: "Mantenimiento Premium", monthly: 117, plan: 'premium' }
+    ] },
+    { group: "Otros", items: [
+      { name: "Por definir" }
+    ] }
+  ];
+  const SERVICE_DEFAULT = 'Por definir';
+  // Packs de mantenimiento por adelantado (precio total, catálogo): plan → meses → importe
+  const PLAN_PACKS = {
+    basico:   { 3: 113.97, 6: 215.95, 12: 407.90 },
+    avanzado: { 3: 199.47, 6: 377.95, 12: 713.90 },
+    premium:  { 3: 333.45, 6: 631.80, 12: 1193.40 }
+  };
+  // Zonas de trabajo. Una zona por comercial; más adelante se podrá editar desde administración.
+  const DEFAULT_CITY_GROUPS = [
+    { group: 'Zonas comerciales', items: ["Albacete", "Cuenca", "Logroño", "País Vasco", "Santander", "Sevilla"] },
+    { group: 'Otras zonas', items: ["Alicante", "Ciudad Real", "Otra"] }
+  ];
+  // Catálogo vivo: viene del servidor (lo edita el admin en la pestaña «Catálogo»); si falla, el de arriba
+  let CATALOG = DEFAULT_CATALOG, CITY_GROUPS = DEFAULT_CITY_GROUPS, SERVICES = [], SERVICE_BY_NAME = {}, CITIES = [];
+  function applyCatalog(cat) {
+    const ok = cat && Array.isArray(cat.services) && cat.services.length && Array.isArray(cat.zones) && cat.zones.length;
+    CATALOG = ok ? cat.services : DEFAULT_CATALOG;
+    CITY_GROUPS = ok ? cat.zones : DEFAULT_CITY_GROUPS;
+    SERVICES = CATALOG.flatMap(g => g.items.map(i => i.name));
+    SERVICE_BY_NAME = Object.fromEntries(CATALOG.flatMap(g => g.items).map(i => [i.name, i]));
+    CITIES = CITY_GROUPS.flatMap(g => g.items);
+  }
+  applyCatalog(null);
+  const CITY_DEFAULT = 'Otra';
+  const REP_ZONES = {
+    'edgar barcelo': 'Logroño', 'iris matute': 'País Vasco', 'marta alfaro': 'Albacete',
+    'marta miclaus': 'Cuenca', 'paula sanchez': 'Sevilla', 'soledad da silva': 'Santander'
+  };
   const FOLLOW = [
     ['', 'Todos'], ['vencido', 'Vencidos'], ['hoy', 'Para hoy'], ['semana', 'Próximos 7 días'], ['sin', 'Sin fecha']
   ];
@@ -287,6 +368,12 @@
     state.ranking = d.ranking || null;
     state.settings = d.settings || { showRanking: true };
     state.payPending = d.payPending || 0;
+    const before = JSON.stringify([CATALOG, CITY_GROUPS]);
+    applyCatalog(d.catalog);
+    if (before !== JSON.stringify([CATALOG, CITY_GROUPS]) && !$('#appView').hidden) {
+      buildFilterControls();
+      if (state.view === 'catalogo' && !state.catDirty) { state.catDraft = null; renderCatalogo(); }
+    }
   }
 
   async function start(token) {
@@ -387,7 +474,7 @@
      NAVEGACIÓN
      ============================================================ */
   function switchView(v) {
-    if (v === 'equipo' && !isAdmin()) v = 'resumen';
+    if ((v === 'equipo' || v === 'catalogo') && !isAdmin()) v = 'resumen';
     state.view = v;
     if (v !== 'news') state.newsMarks = new Set();
     $('#viewResumen').hidden = v !== 'resumen';
@@ -398,6 +485,8 @@
     $('#viewPay').hidden = v !== 'pay';
     if (v === 'pay') state.payAt = 0;
     if (v === 'equipo') { state.profiles = null; state.visits = null; }
+    if (v === 'catalogo' && !state.catDirty) state.catDraft = null;
+    $('#viewCatalogo').hidden = v !== 'catalogo';
     if (v === 'chat') chatEnter();
     $('#viewEquipo').hidden = v !== 'equipo';
     $$('#tabs button').forEach(b => {
@@ -415,10 +504,151 @@
     else if (state.view === 'kb') renderKb();
     else if (state.view === 'chat') renderChat();
     else if (state.view === 'pay') renderPay();
+    else if (state.view === 'catalogo') renderCatalogo();
     else { renderEquipo(); renderVisits(); renderTeamWeb(); renderTeamProfiles(); loadAvatars(); }
     updateNewsBadge();
     updatePayBadge();
     updateLeadAlerts();
+  }
+
+
+  /* ============================================================
+     CATÁLOGO Y ZONAS (solo administración)
+     Edita servicios, precios y provincias. Se guarda en el servidor y llega
+     a todos los comerciales con la siguiente sincronización.
+     ============================================================ */
+  const PROTECTED_SERVICE = SERVICE_DEFAULT, PROTECTED_ZONE = CITY_DEFAULT;
+  const clone = o => JSON.parse(JSON.stringify(o));
+  function catDraft() {
+    if (!state.catDraft) { state.catDraft = { services: clone(CATALOG), zones: clone(CITY_GROUPS) }; state.catDirty = false; }
+    return state.catDraft;
+  }
+  function markCatDirty(on = true) {
+    state.catDirty = on;
+    const b = $('#catSave'); if (b) b.disabled = !on;
+    const n = $('#catDirtyNote'); if (n) n.hidden = !on;
+  }
+  function renderCatalogo() {
+    if (!isAdmin()) return;
+    const d = catDraft();
+    const planOpt = (v, l, cur) => `<option value="${v}"${cur === v ? ' selected' : ''}>${l}</option>`;
+    $('#catServices').innerHTML = d.services.map((g, gi) => `
+      <div class="cat-group" data-kind="s" data-g="${gi}">
+        <div class="cat-group__head">
+          <input class="cat-gname" data-f="gname" type="text" maxlength="60" value="${esc(g.group)}" aria-label="Nombre del grupo">
+          <button class="btn btn--danger-ghost btn--sm" type="button" data-act="delgroup">Quitar grupo</button>
+        </div>
+        ${g.items.map((it, ii) => {
+          const prot = it.name === PROTECTED_SERVICE;
+          return `<div class="cat-row" data-i="${ii}">
+            <label class="cat-cell cat-cell--name"><span>Servicio</span><input data-f="name" type="text" maxlength="80" value="${esc(it.name)}"${prot ? ' readonly title="Valor de reserva: no se puede renombrar ni quitar"' : ''}></label>
+            <label class="cat-cell"><span>Precio (€)</span><input data-f="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="—" value="${it.price != null ? it.price : ''}"></label>
+            <label class="cat-cell"><span>Cuota (€/mes)</span><input data-f="monthly" type="number" min="0" step="0.01" inputmode="decimal" placeholder="—" value="${it.monthly != null ? it.monthly : ''}"></label>
+            <label class="cat-cell cat-cell--check"><input data-f="from" type="checkbox"${it.from ? ' checked' : ''}><span>Precio «desde»</span></label>
+            <label class="cat-cell"><span>Plan mant.</span><select data-f="plan">${planOpt('', '—', it.plan || '')}${planOpt('basico', 'Básico', it.plan)}${planOpt('avanzado', 'Avanzado', it.plan)}${planOpt('premium', 'Premium', it.plan)}</select></label>
+            <button class="btn btn--danger-ghost btn--sm cat-del" type="button" data-act="delitem" aria-label="Quitar servicio"${prot ? ' disabled' : ''}>✕</button>
+          </div>`;
+        }).join('')}
+        <button class="btn btn--ghost btn--sm" type="button" data-act="additem">+ Servicio</button>
+      </div>`).join('') || '<p class="empty">No hay servicios. Añade un grupo.</p>';
+
+    $('#catZones').innerHTML = d.zones.map((g, gi) => `
+      <div class="cat-group" data-kind="z" data-g="${gi}">
+        <div class="cat-group__head">
+          <input class="cat-gname" data-f="gname" type="text" maxlength="60" value="${esc(g.group)}" aria-label="Nombre del grupo">
+          <button class="btn btn--danger-ghost btn--sm" type="button" data-act="delgroup">Quitar grupo</button>
+        </div>
+        <div class="cat-zones">
+          ${g.items.map((z, ii) => {
+            const prot = z === PROTECTED_ZONE;
+            return `<div class="cat-row cat-row--zone" data-i="${ii}">
+              <input data-f="zname" type="text" maxlength="60" value="${esc(z)}" aria-label="Zona"${prot ? ' readonly title="Valor de reserva: no se puede renombrar ni quitar"' : ''}>
+              <button class="btn btn--danger-ghost btn--sm cat-del" type="button" data-act="delitem" aria-label="Quitar zona"${prot ? ' disabled' : ''}>✕</button>
+            </div>`;
+          }).join('')}
+        </div>
+        <button class="btn btn--ghost btn--sm" type="button" data-act="additem">+ Zona</button>
+      </div>`).join('') || '<p class="empty">No hay zonas. Añade un grupo.</p>';
+    markCatDirty(state.catDirty);
+  }
+  function catPayload() {
+    const d = catDraft();
+    return {
+      services: d.services.map(g => ({ group: g.group.trim(), items: g.items.filter(i => i.name.trim() || i.price != null || i.monthly != null).map(i => ({ ...i, name: i.name.trim() })) })).filter(g => g.items.length),
+      zones: d.zones.map(g => ({ group: g.group.trim(), items: g.items.map(z => z.trim()).filter(Boolean) })).filter(g => g.items.length)
+    };
+  }
+  async function saveCatalog() {
+    const body = catPayload();
+    if (body.services.some(g => !g.group) || body.zones.some(g => !g.group)) { toast('Todos los grupos necesitan un nombre'); return; }
+    const btn = $('#catSave'); btn.disabled = true;
+    try {
+      const cat = await api('PUT', 'catalog', body);
+      applyCatalog(cat);
+      state.catDraft = null; state.catDirty = false;
+      buildFilterControls();
+      renderCatalogo();
+      toast('Catálogo guardado: los comerciales lo verán al sincronizar');
+    } catch (e) { btn.disabled = false; fail(e); }
+  }
+  async function resetCatalog() {
+    if (!(await askConfirm({ title: 'Restaurar catálogo', message: 'Se descartan tus servicios, precios y zonas personalizados y vuelve el catálogo 2026–2027 original. Las fichas de cliente no cambian.', ok: 'Restaurar', danger: true }))) return;
+    try {
+      applyCatalog(await api('PUT', 'catalog', { reset: true }));
+      state.catDraft = null; state.catDirty = false;
+      buildFilterControls(); renderCatalogo();
+      toast('Catálogo restaurado');
+    } catch (e) { fail(e); }
+  }
+  function bindCatalog() {
+    const root = $('#viewCatalogo');
+    const locate = el => {
+      const grp = el.closest('[data-g]'); if (!grp) return null;
+      const d = catDraft(), z = grp.dataset.kind === 'z';
+      const g = (z ? d.zones : d.services)[Number(grp.dataset.g)]; if (!g) return null;
+      const row = el.closest('[data-i]');
+      return { z, g, gi: Number(grp.dataset.g), ii: row ? Number(row.dataset.i) : -1, list: z ? d.zones : d.services };
+    };
+    const onEdit = e => {
+      const el = e.target.closest('[data-f]'); if (!el) return;
+      const loc = locate(el); if (!loc) return;
+      const f = el.dataset.f;
+      if (f === 'gname') loc.g.group = el.value;
+      else if (f === 'zname') loc.g.items[loc.ii] = el.value;
+      else {
+        const it = loc.g.items[loc.ii]; if (!it) return;
+        if (f === 'name') it.name = el.value;
+        else if (f === 'price' || f === 'monthly') { if (el.value === '') delete it[f]; else it[f] = Math.max(0, Number(el.value) || 0); }
+        else if (f === 'from') { if (el.checked) it.from = true; else delete it.from; }
+        else if (f === 'plan') { if (el.value) it.plan = el.value; else delete it.plan; }
+      }
+      markCatDirty();
+    };
+    root.addEventListener('input', onEdit);
+    root.addEventListener('change', onEdit);
+    root.addEventListener('click', async e => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      const loc = locate(b); if (!loc) return;
+      const act = b.dataset.act;
+      if (act === 'additem') loc.g.items.push(loc.z ? '' : { name: '' });
+      else if (act === 'delitem') loc.g.items.splice(loc.ii, 1);
+      else if (act === 'delgroup') {
+        const protectedHere = loc.g.items.some(i => (loc.z ? i === PROTECTED_ZONE : i.name === PROTECTED_SERVICE));
+        if (protectedHere) { toast(loc.z ? 'Este grupo contiene «Otra», que es obligatoria' : 'Este grupo contiene «Por definir», que es obligatorio'); return; }
+        if (loc.g.items.length && !(await askConfirm({ title: 'Quitar grupo', message: `Se quita «${loc.g.group}» con ${loc.g.items.length} ${loc.z ? 'zonas' : 'servicios'}. Las fichas que ya los usan los conservan.`, ok: 'Quitar', danger: true }))) return;
+        loc.list.splice(loc.gi, 1);
+      } else return;
+      markCatDirty();
+      renderCatalogo();
+      if (act === 'additem') {
+        const grp = $(`#${loc.z ? 'catZones' : 'catServices'} [data-g="${loc.gi}"]`);
+        const last = grp && [...grp.querySelectorAll('[data-f="name"],[data-f="zname"]')].pop(); if (last) last.focus();
+      }
+    });
+    $('#catAddGroup').addEventListener('click', () => { catDraft().services.push({ group: 'Nuevo grupo', items: [{ name: '' }] }); markCatDirty(); renderCatalogo(); });
+    $('#catAddZoneGroup').addEventListener('click', () => { catDraft().zones.push({ group: 'Nuevo grupo', items: [''] }); markCatDirty(); renderCatalogo(); });
+    $('#catSave').addEventListener('click', saveCatalog);
+    $('#catReset').addEventListener('click', resetCatalog);
   }
 
   /* ============================================================
@@ -470,11 +700,80 @@
     sel.innerHTML = (allLabel ? `<option value="">${allLabel}</option>` : '') +
       opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
   }
+  function fillGrouped(sel, groups, allLabel) {
+    const opt = n => `<option value="${esc(n)}">${esc(n)}</option>`;
+    sel.innerHTML = (allLabel ? `<option value="">${allLabel}</option>` : '') +
+      groups.map(g => `<optgroup label="${esc(g.group)}">${g.items.map(i => opt(typeof i === 'string' ? i : i.name)).join('')}</optgroup>`).join('');
+  }
+
+  /* ---------- Precio automático según el catálogo (siempre editable a mano) ---------- */
+  const eur = n => Number(n).toLocaleString('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 });
+  const catItem = name => SERVICE_BY_NAME[name] || null;
+  const PLAN_LABEL = { basico: 'Básico', avanzado: 'Avanzado', premium: 'Premium' };
+  const ALL_PACK_PRICES = Object.values(PLAN_PACKS).flatMap(p => Object.values(p));
+
+  function catalogText(it) {
+    const bits = [];
+    if (it.price != null) bits.push((it.from ? 'desde ' : '') + eur(it.price));
+    if (it.monthly != null) bits.push((it.price != null ? '+ ' : '') + eur(it.monthly) + '/mes');
+    return bits.join(' ');
+  }
+  function updatePriceHints() {
+    const it = catItem($('#cService').value), val = $('#cValue').value.trim();
+    let h = '';
+    if (it && it.price != null) {
+      h = `Catálogo: ${catalogText(it)}` + (it.monthly != null ? ' (la cuota va aparte)' : '');
+      if (val === '' || Number(val) !== it.price) h += ` · <button type="button" data-price-act="value">Usar ${eur(it.price)}</button>`;
+    } else if (it && it.monthly != null) {
+      h = `Cuota de catálogo: ${eur(it.monthly)}/mes, aparte del valor. Si se cobra por adelantado, usa el pack.`;
+    } else if (it && it.name !== SERVICE_DEFAULT) {
+      h = 'Sin precio fijo en el catálogo: pon el importe del presupuesto.';
+    }
+    $('#cPriceHint').innerHTML = h;
+
+    let ph = '';
+    const months = Number($('#cPack').value) || 0;
+    if (it && it.plan) {
+      if (!months) ph = 'Para cobrarlo por adelantado, elige 3, 6 o 12 meses.';
+      else {
+        const price = PLAN_PACKS[it.plan][months], pv = $('#cPackValue').value.trim();
+        ph = `Catálogo ${PLAN_LABEL[it.plan]} · ${months} meses: ${eur(price)}`;
+        if (pv === '' || Number(pv) !== price) ph += ` · <button type="button" data-price-act="pack">Usar ${eur(price)}</button>`;
+      }
+    }
+    $('#cPackHint').innerHTML = ph;
+  }
+  // Rellena el importe del pack si el servicio es un plan de mantenimiento y no se ha escrito otro a mano
+  function syncPackFromPlan(force) {
+    const it = catItem($('#cService').value), months = Number($('#cPack').value) || 0;
+    if (!it || !it.plan || !months) return;
+    const el = $('#cPackValue'), cur = el.value.trim();
+    if (force || cur === '' || ALL_PACK_PRICES.includes(Number(cur))) el.value = PLAN_PACKS[it.plan][months];
+  }
+  function onServiceChange() {
+    const sel = $('#cService'), it = catItem(sel.value), prev = catItem(sel.dataset.prev);
+    const vEl = $('#cValue'), cur = vEl.value.trim();
+    const wasAuto = prev && prev.price != null && Number(cur) === prev.price;   // el valor era el precio automático del servicio anterior
+    if (it && it.price != null && (cur === '' || wasAuto)) vEl.value = it.price;
+    else if (wasAuto) vEl.value = '';
+    sel.dataset.prev = sel.value;
+    syncPackFromPlan(false);
+    updatePriceHints();
+  }
+  function zoneOf(userId) {
+    const u = userId === state.user.id ? state.user : state.users.find(x => x.id === userId);
+    if (!u) return '';
+    const toks = norm(u.name).split(/[^a-z]+/).filter(t => t.length > 1);
+    if (!toks.length) return '';
+    const hits = Object.keys(REP_ZONES).filter(k => { const kt = k.split(' '); return toks.every(t => kt.includes(t)) || kt.every(t => toks.includes(t)); });
+    return hits.length === 1 ? REP_ZONES[hits[0]] : '';
+  }
+
   function buildFilterControls() {
     fillSelect($('#fStatus'), STATUSES.map(s => [s.id, s.label]), 'Todos');
-    fillSelect($('#fService'), SERVICES, 'Todos');
+    fillGrouped($('#fService'), CATALOG, 'Todos');
     fillSelect($('#fType'), TYPES, 'Todos');
-    fillSelect($('#fCity'), CITIES, 'Todos');
+    fillGrouped($('#fCity'), CITY_GROUPS, 'Todos');
     fillSelect($('#fFollow'), FOLLOW);
     fillSelect($('#fSort'), SORTS);
     syncFilterInputs();
@@ -1615,8 +1914,8 @@
     state.editingId = id || null;
     state.editingBase = c ? c.updatedAt : '';
 
-    fillSelect($('#cType'), TYPES); fillSelect($('#cService'), SERVICES);
-    fillSelect($('#cCity'), CITIES); fillSelect($('#cStatus'), STATUSES.map(s => [s.id, s.label]));
+    fillSelect($('#cType'), TYPES); fillGrouped($('#cService'), CATALOG);
+    fillGrouped($('#cCity'), CITY_GROUPS); fillSelect($('#cStatus'), STATUSES.map(s => [s.id, s.label]));
     fillSelect($('#cOwner'), state.users.map(u => [u.id, u.name]));
 
     $('#dlgTitle').textContent = c ? c.business : 'Nuevo cliente';
@@ -1630,8 +1929,11 @@
     $('#cPhone').value = c ? c.phone : '';
     $('#cEmail').value = c ? c.email : '';
     $('#cType').value = c ? (c.type || TYPES[0]) : TYPES[0];
-    $('#cService').value = c ? (c.service || SERVICES[3]) : SERVICES[3];
-    $('#cCity').value = c ? (c.city || CITIES[0]) : CITIES[0];
+    // si el servicio o la zona de la ficha ya no están en el catálogo, se muestran igualmente (marcados como retirados)
+    if (c && c.service && !SERVICES.includes(c.service)) $('#cService').insertAdjacentHTML('beforeend', `<option value="${esc(c.service)}">${esc(c.service)} (retirado)</option>`);
+    if (c && c.city && !CITIES.includes(c.city)) $('#cCity').insertAdjacentHTML('beforeend', `<option value="${esc(c.city)}">${esc(c.city)} (retirada)</option>`);
+    $('#cService').value = c ? (c.service || SERVICE_DEFAULT) : SERVICE_DEFAULT;
+    $('#cService').dataset.prev = $('#cService').value;
     $('#cStatus').value = c ? c.status : 'nuevo';
     $('#cValue').value = c && c.value ? c.value : '';
     $('#cPack').value = c && c.pack ? String(c.pack) : '0';
@@ -1640,6 +1942,10 @@
     $('#cNotes').value = c ? c.notes : '';
     $('#cOwnerWrap').hidden = !isAdmin();
     $('#cOwner').value = c ? c.owner : (isAdmin() ? (state.users.find(u => u.role === 'comercial') || state.user).id : state.user.id);
+    // zona: la del cliente; si es nuevo, la del comercial asignado (si la tenemos)
+    $('#cCity').value = c ? (c.city || CITY_DEFAULT) : (zoneOf($('#cOwner').value) || CITY_DEFAULT);
+    $('#cCity').dataset.touched = '';
+    updatePriceHints();
     $('#formError').hidden = true;
     $('#dlgDelete').hidden = !c;
     $('#logSection').hidden = !c;
@@ -2486,6 +2792,22 @@
 
     // Diálogo
     $('#clientForm').addEventListener('submit', saveClient);
+    $('#cService').addEventListener('change', onServiceChange);
+    $('#cValue').addEventListener('input', updatePriceHints);
+    $('#cPack').addEventListener('change', () => { syncPackFromPlan(false); updatePriceHints(); });
+    $('#cPackValue').addEventListener('input', updatePriceHints);
+    $('#cCity').addEventListener('change', e => { e.target.dataset.touched = '1'; });
+    $('#cOwner').addEventListener('change', () => {
+      if ($('#cCity').dataset.touched === '1' || state.editingId) return;
+      const z = zoneOf($('#cOwner').value); if (z) $('#cCity').value = z;
+    });
+    $('#clientForm').addEventListener('click', e => {
+      const b = e.target.closest('[data-price-act]'); if (!b) return;
+      const it = catItem($('#cService').value); if (!it) return;
+      if (b.dataset.priceAct === 'value' && it.price != null) $('#cValue').value = it.price;
+      if (b.dataset.priceAct === 'pack') syncPackFromPlan(true);
+      updatePriceHints();
+    });
     $('#dlgClose').addEventListener('click', closeDialog);
     $('#dlgCancel').addEventListener('click', closeDialog);
     $('#dlgDelete').addEventListener('click', deleteClient);
@@ -2496,6 +2818,7 @@
 
     bindPay();
     bindTeam();
+    bindCatalog();
     bindProfile();
     bindReassign();
     bindConfirm();

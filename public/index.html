@@ -89,6 +89,7 @@
         <button type="button" data-view="chat">Chat <span class="tab-badge" id="chatBadge" hidden>0</span></button>
         <button type="button" data-view="pay">Pagos <span class="tab-badge" id="payBadge" hidden>0</span></button>
         <button type="button" data-view="equipo" data-admin>Equipo</button>
+        <button type="button" data-view="catalogo" data-admin>Catálogo</button>
       </nav>
     </div>
   </header>
@@ -153,7 +154,7 @@
         <label>Estado<select id="fStatus"></select></label>
         <label>Servicio<select id="fService"></select></label>
         <label>Tipo de negocio<select id="fType"></select></label>
-        <label>Ciudad<select id="fCity"></select></label>
+        <label>Zona<select id="fCity"></select></label>
         <label id="fOwnerWrap" hidden>Comercial<select id="fOwner"></select></label>
         <label>Seguimiento<select id="fFollow"></select></label>
         <label>Ordenar por<select id="fSort"></select></label>
@@ -243,6 +244,34 @@
         <div class="seg" id="paySeg" role="group" aria-label="Vista de pagos"></div>
       </div>
       <div id="payOut"></div>
+    </section>
+
+    <section id="viewCatalogo" aria-labelledby="catTitle" hidden>
+      <div class="sec-head">
+        <div>
+          <h2 id="catTitle">Catálogo y zonas</h2>
+          <p class="muted">Servicios, precios y provincias que ven los comerciales en la ficha de cliente.</p>
+        </div>
+        <div class="cat-actions">
+          <button class="btn btn--ghost btn--sm" id="catReset" type="button">Restaurar catálogo 2026–27</button>
+          <button class="btn btn--primary" id="catSave" type="button" disabled>Guardar cambios</button>
+        </div>
+      </div>
+      <p class="cat-dirty" id="catDirtyNote" hidden>Tienes cambios sin guardar.</p>
+
+      <article class="card">
+        <h3>Servicios y precios</h3>
+        <p class="muted">El precio rellena el «Valor estimado» al elegir el servicio (el comercial puede cambiarlo). La cuota mensual va aparte y no cuenta para la comisión. «Plan mant.» enlaza el servicio con los packs prepago de 3, 6 y 12 meses. Si quitas o renombras un servicio, las fichas que ya lo tenían lo conservan.</p>
+        <div id="catServices"></div>
+        <button class="btn btn--ghost btn--sm" id="catAddGroup" type="button">+ Añadir grupo de servicios</button>
+      </article>
+
+      <article class="card">
+        <h3>Zonas / provincias</h3>
+        <p class="muted">Lista del campo «Zona» de la ficha. «Otra» es obligatoria y se usa cuando no hay zona.</p>
+        <div id="catZones"></div>
+        <button class="btn btn--ghost btn--sm" id="catAddZoneGroup" type="button">+ Añadir grupo de zonas</button>
+      </article>
     </section>
 
     <section id="viewEquipo" aria-labelledby="equipoTitle" hidden>
@@ -338,13 +367,13 @@
         <label class="span2">Email<input id="cEmail" type="email" maxlength="120" placeholder="correo@negocio.es"></label>
         <label>Tipo de negocio<select id="cType"></select></label>
         <label>Servicio de interés<select id="cService"></select></label>
-        <label>Ciudad<select id="cCity"></select></label>
+        <label>Zona<select id="cCity"></select></label>
         <label>Estado<select id="cStatus"></select></label>
-        <label>Valor estimado (€)<input id="cValue" type="number" min="0" step="1" inputmode="numeric" placeholder="330"></label>
+        <label>Valor estimado (€)<input id="cValue" type="number" min="0" step="1" inputmode="numeric" placeholder="330"><small id="cPriceHint" class="price-hint muted"></small></label>
         <label>Pack de mantenimiento prepago
           <select id="cPack"><option value="0">Sin pack</option><option value="3">3 meses</option><option value="6">6 meses</option><option value="12">12 meses</option></select>
         </label>
-        <label>Importe del pack (€)<input id="cPackValue" type="number" min="0" step="0.01" inputmode="decimal" placeholder="199,47"></label>
+        <label>Importe del pack (€)<input id="cPackValue" type="number" min="0" step="0.01" inputmode="decimal" placeholder="199,47"><small id="cPackHint" class="price-hint muted"></small></label>
         <small class="muted span2">El pack va aparte: no lo incluyas en el valor. Cuenta para tu comisión solo la parte proporcional (3 m → 1 mes, 6 m → 2, 12 m → 3).</small>
         <label>Próximo seguimiento<input id="cNext" type="date"></label>
         <label class="span2" id="cOwnerWrap" hidden>Comercial asignado<select id="cOwner"></select></label>
