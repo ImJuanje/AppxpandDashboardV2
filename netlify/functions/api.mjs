@@ -16,8 +16,261 @@ export const config = { path: '/api/*' };
 
 const STATUSES = ['nuevo', 'contactado', 'reunion', 'propuesta', 'ganado', 'perdido'];
 const TYPES = ['Peluquería o estética', 'Restaurante o bar', 'Tienda', 'Servicios (reformas, talleres, clínicas…)', 'Otro'];
-const SERVICES = ['Página web', 'Optimización de perfil de Google', 'Paquete lanzadera', 'Por definir'];
-const CITIES = ['Albacete', 'Ciudad Real', 'Alicante', 'Otra'];
+/* ---------- Catálogo editable (servicios, precios y zonas) ----------
+   Se guarda en s/catalog. Si el admin no lo ha tocado, se usa este por defecto
+   (catálogo comercial 2026–2027, precios sin IVA). Debe seguir la misma forma
+   que DEFAULT_CATALOG de public/app.js. */
+const SERVICE_DEFAULT = 'Por definir', CITY_DEFAULT = 'Otra';
+const PLAN_IDS = ['basico', 'avanzado', 'premium'];
+const DEFAULT_CATALOG = {
+  "services": [
+    {
+      "group": "Páginas web",
+      "items": [
+        {
+          "name": "Web Básico (landing page)",
+          "price": 337
+        },
+        {
+          "name": "Pack Inicial (web corporativa)",
+          "price": 649
+        },
+        {
+          "name": "Pack Pro (IA + métricas)",
+          "price": 1189
+        },
+        {
+          "name": "Paquete lanzadera",
+          "price": 330,
+          "monthly": 29
+        },
+        {
+          "name": "Página web"
+        }
+      ]
+    },
+    {
+      "group": "Impulso 2027 (enero)",
+      "items": [
+        {
+          "name": "Impulso 2027: Reinicia",
+          "price": 199
+        },
+        {
+          "name": "Impulso 2027: Crece",
+          "price": 449
+        },
+        {
+          "name": "Impulso 2027: Digitaliza",
+          "price": 699,
+          "from": true
+        }
+      ]
+    },
+    {
+      "group": "AppXpand Gestión",
+      "items": [
+        {
+          "name": "Gestión: primera herramienta",
+          "price": 390,
+          "from": true
+        },
+        {
+          "name": "Gestión: herramienta extra",
+          "price": 150,
+          "from": true
+        },
+        {
+          "name": "Gestión: línea completa",
+          "price": 690,
+          "monthly": 29,
+          "from": true
+        },
+        {
+          "name": "Gestión: mantenimiento de la herramienta",
+          "monthly": 29,
+          "from": true
+        }
+      ]
+    },
+    {
+      "group": "AppXpand Ventas",
+      "items": [
+        {
+          "name": "Ventas: catálogo digital",
+          "price": 249,
+          "from": true
+        },
+        {
+          "name": "Ventas: tienda online",
+          "price": 790,
+          "from": true
+        },
+        {
+          "name": "Ventas: asistente de IA",
+          "price": 190,
+          "from": true
+        },
+        {
+          "name": "Ventas: línea completa",
+          "price": 1090,
+          "from": true
+        }
+      ]
+    },
+    {
+      "group": "AppXpand Visibilidad",
+      "items": [
+        {
+          "name": "Optimización de perfil de Google",
+          "price": 199,
+          "from": true
+        },
+        {
+          "name": "Visibilidad: línea completa",
+          "price": 490,
+          "monthly": 39,
+          "from": true
+        },
+        {
+          "name": "Visibilidad: suscripción de seguimiento",
+          "monthly": 39,
+          "from": true
+        }
+      ]
+    },
+    {
+      "group": "Soluciones por sector",
+      "items": [
+        {
+          "name": "TallerAppXpand"
+        },
+        {
+          "name": "Obras"
+        },
+        {
+          "name": "Carta digital: 1 mes",
+          "price": 13
+        },
+        {
+          "name": "Carta digital: 3 meses",
+          "price": 35
+        },
+        {
+          "name": "Carta digital: 6 meses",
+          "price": 65
+        },
+        {
+          "name": "Carta digital: 12 meses",
+          "price": 110
+        }
+      ]
+    },
+    {
+      "group": "Mantenimiento web",
+      "items": [
+        {
+          "name": "Mantenimiento Básico",
+          "monthly": 39.99,
+          "plan": "basico"
+        },
+        {
+          "name": "Mantenimiento Avanzado",
+          "monthly": 69.99,
+          "plan": "avanzado"
+        },
+        {
+          "name": "Mantenimiento Premium",
+          "monthly": 117,
+          "plan": "premium"
+        }
+      ]
+    },
+    {
+      "group": "Otros",
+      "items": [
+        {
+          "name": "Por definir"
+        }
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "group": "Zonas comerciales",
+      "items": [
+        "Albacete",
+        "Cuenca",
+        "Logroño",
+        "País Vasco",
+        "Santander",
+        "Sevilla"
+      ]
+    },
+    {
+      "group": "Otras zonas",
+      "items": [
+        "Alicante",
+        "Ciudad Real",
+        "Otra"
+      ]
+    }
+  ]
+};
+// >>> catalog-helpers
+const catNames = cat => cat.services.flatMap(g => g.items.map(i => i.name));
+const catZones = cat => cat.zones.flatMap(g => g.items);
+
+function cleanCatalog(b) {
+  if (!b || !Array.isArray(b.services) || !Array.isArray(b.zones)) throw new HttpError(400, 'Formato de catálogo no válido.');
+  if (b.services.length > 20 || b.zones.length > 20) throw new HttpError(400, 'Demasiados grupos (máximo 20).');
+  const money = v => {
+    if (v === null || v === undefined || v === '') return undefined;
+    const n = Math.round(Number(v) * 100) / 100;
+    return Number.isFinite(n) && n >= 0 ? Math.min(n, 1e6) : undefined;
+  };
+  const seenS = new Set(), seenZ = new Set();
+  const services = b.services.map(g => {
+    const group = str(g && g.group, 60);
+    if (!group) throw new HttpError(400, 'Cada grupo de servicios necesita un nombre.');
+    const items = (Array.isArray(g.items) ? g.items : []).slice(0, 80).map(i => {
+      const name = str(i && i.name, 80);
+      if (!name) throw new HttpError(400, 'Hay un servicio sin nombre.');
+      if (seenS.has(name.toLowerCase())) throw new HttpError(400, `El servicio «${name}» está repetido.`);
+      seenS.add(name.toLowerCase());
+      const out = { name }, price = money(i.price), monthly = money(i.monthly);
+      if (price !== undefined) out.price = price;
+      if (monthly !== undefined) out.monthly = monthly;
+      if (i.from) out.from = true;
+      if (PLAN_IDS.includes(i.plan)) out.plan = i.plan;
+      return out;
+    });
+    return { group, items };
+  }).filter(g => g.items.length);
+  const zones = b.zones.map(g => {
+    const group = str(g && g.group, 60);
+    if (!group) throw new HttpError(400, 'Cada grupo de zonas necesita un nombre.');
+    const items = (Array.isArray(g.items) ? g.items : []).slice(0, 80).map(z => {
+      const name = str(z, 60);
+      if (!name) throw new HttpError(400, 'Hay una zona sin nombre.');
+      if (seenZ.has(name.toLowerCase())) throw new HttpError(400, `La zona «${name}» está repetida.`);
+      seenZ.add(name.toLowerCase());
+      return name;
+    });
+    return { group, items };
+  }).filter(g => g.items.length);
+  // «Por definir» y «Otra» son los valores de reserva: siempre tienen que existir
+  if (!seenS.has(SERVICE_DEFAULT.toLowerCase())) services.push({ group: 'Otros', items: [{ name: SERVICE_DEFAULT }] });
+  if (!seenZ.has(CITY_DEFAULT.toLowerCase())) zones.push({ group: 'Otras zonas', items: [CITY_DEFAULT] });
+  return { services, zones };
+}
+
+async function getCatalog(db) {
+  const stored = await db.get('s/catalog', { type: 'json' }).catch(() => null);
+  if (!stored) return DEFAULT_CATALOG;
+  try { return cleanCatalog(stored); } catch { return DEFAULT_CATALOG; }
+}
+// <<< catalog-helpers
 const NEWS_CATS = ['aviso', 'novedad', 'info', 'top'];
 const MAX_POSTS = 200;
 const KB_SECTIONS = ['servicios', 'objeciones', 'faq', 'precios', 'descuentos', 'cierre', 'normas'];
@@ -339,7 +592,7 @@ async function getClient(db, id, user) {
   return c;
 }
 
-function cleanFields(b) {
+function cleanFields(b, cat = DEFAULT_CATALOG, cur = null) {
   const business = str(b.business, 120);
   if (!business) throw new HttpError(400, 'El nombre del negocio es obligatorio.');
   const email = str(b.email, 120);
@@ -350,8 +603,8 @@ function cleanFields(b) {
     phone: str(b.phone, 30),
     email,
     type: TYPES.includes(b.type) ? b.type : TYPES[4],
-    service: SERVICES.includes(b.service) ? b.service : SERVICES[3],
-    city: CITIES.includes(b.city) ? b.city : CITIES[3],
+    service: catNames(cat).includes(b.service) || (cur && cur.service && b.service === cur.service) ? b.service : SERVICE_DEFAULT,
+    city: catZones(cat).includes(b.city) || (cur && cur.city && b.city === cur.city) ? b.city : CITY_DEFAULT,
     status: STATUSES.includes(b.status) ? b.status : 'nuevo',
     value: Math.min(1e7, Math.max(0, Math.round(Number(b.value) || 0))),
     pack: [3, 6, 12].includes(Number(b.pack)) ? Number(b.pack) : 0,
@@ -372,7 +625,7 @@ const nameOf = async (db, id) => (id === 'admin' ? ADMIN.name : (await db.get('u
 
 async function createClient(req, user, db) {
   const b = await readBody(req);
-  const f = cleanFields(b);
+  const f = cleanFields(b, await getCatalog(db));
   const t = now();
   const c = {
     id: 'c' + randomUUID().replace(/-/g, '').slice(0, 16),
@@ -392,7 +645,7 @@ async function updateClient(req, id, user, db) {
   const b = await readBody(req);
   if (b.base && b.base !== cur.updatedAt)
     throw new HttpError(409, 'Este cliente se ha modificado desde otro dispositivo. Se ha cargado la versión más reciente.');
-  const f = cleanFields(b);
+  const f = cleanFields(b, await getCatalog(db), cur);
   const owner = await resolveOwner(db, user, b.owner ?? cur.owner);
   const t = now();
   const log = [...(cur.log || [])];
@@ -420,11 +673,12 @@ async function importClients(req, db) {
   if (!Array.isArray(b.clients)) throw new HttpError(400, 'Formato no válido.');
   if (b.clients.length > MAX_IMPORT) throw new HttpError(413, `Máximo ${MAX_IMPORT} clientes por envío.`);
   const owners = new Set(['admin', ...(await listUsers(db)).map(u => u.id)]);
+  const cat = await getCatalog(db);
   const t = now();
   let added = 0, updated = 0, skipped = 0;
   await Promise.all(b.clients.map(async raw => {
     let f;
-    try { f = cleanFields(raw || {}); } catch { skipped++; return; }
+    try { f = cleanFields(raw || {}, cat); } catch { skipped++; return; }
     const id = str(raw.id, 40).replace(/[^\w-]/g, '') || 'c' + randomUUID().replace(/-/g, '').slice(0, 16);
     const created = isIso(raw.createdAt) ? raw.createdAt : t;
     const upd = isIso(raw.updatedAt) ? raw.updatedAt : created;
@@ -1320,6 +1574,7 @@ export default async (req, ctx) => {
         kb,
         docs,
         settings,
+        catalog: await getCatalog(db),
         ranking: wantRanking ? buildRanking(clients, users, admin) : null,
         payPending: admin ? (await pendingIds(db)).length : 0
       });
@@ -1374,6 +1629,18 @@ export default async (req, ctx) => {
         if (!isId(id)) throw new HttpError(404, 'Entrada no encontrada.');
         await db.delete('q/' + id);
         return json({ ok: true });
+      }
+    }
+
+    if (res === 'catalog' && !id) {
+      if (m === 'GET') return json(await getCatalog(db));
+      if (m === 'PUT') {
+        needAdmin();
+        const b = await readBody(req);
+        if (b.reset) { await db.delete('s/catalog'); return json(DEFAULT_CATALOG); }
+        const cat = cleanCatalog(b);
+        await db.setJSON('s/catalog', cat);
+        return json(cat);
       }
     }
 
