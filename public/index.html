@@ -402,6 +402,19 @@
 </dialog>
 
 <!-- ============ DIÁLOGO PUBLICACIÓN (admin) ============ -->
+<dialog id="readsDialog" aria-labelledby="readsTitle">
+  <div>
+    <header class="dlg-head">
+      <div>
+        <h3 id="readsTitle">Lecturas</h3>
+        <small id="readsSub" class="muted"></small>
+      </div>
+      <button type="button" class="icon-btn" id="readsClose" aria-label="Cerrar">✕</button>
+    </header>
+    <div class="dlg-body"><ul id="readsList" class="reads-list"></ul></div>
+  </div>
+</dialog>
+
 <dialog id="newsDialog" aria-labelledby="newsDlgTitle">
   <form id="newsForm" novalidate>
     <header class="dlg-head">

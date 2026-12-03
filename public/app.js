@@ -143,6 +143,7 @@
     newsFilter: '',
     newsSeen: '',
     newsMarks: new Set(),
+    myReads: new Set(), readMap: {},
     team: null, teamId: '', teamPhoto: undefined, avatars: {}, avatarsAt: 0,
     pay: null, payAt: 0, payTab: 'resumen', payPending: 0, payOpen: new Set(), decId: '',
     chat: freshChat()
@@ -344,7 +345,7 @@
     state.profile = null; state.profiles = null;
     state.docs = []; state.kb = []; state.kbSection = ''; state.kbQ = ''; state.kbOpen = new Map(); $('#kbQ').value = '';
     state.token = null; state.user = null; state.users = []; state.data = { clients: [] }; state.editingId = null;
-    state.posts = []; state.ranking = null; state.newsMarks = new Set();
+    state.posts = []; state.ranking = null; state.newsMarks = new Set(); state.myReads = new Set(); state.readMap = {};
     clearTimeout(chatTimer); state.chat = freshChat(); document.title = BASE_TITLE;
     $('#appView').hidden = true;
     $('#loginView').hidden = false;
@@ -363,6 +364,8 @@
     state.users = d.users || [d.user];
     state.data.clients = d.clients || [];
     state.posts = d.posts || [];
+    if (Array.isArray(d.reads)) { state.myReads = new Set(d.reads); state.readMap = {}; }
+    else { state.readMap = d.reads || {}; state.myReads = new Set(); }
     state.kb = d.kb || [];
     state.docs = d.docs || [];
     state.ranking = d.ranking || null;
@@ -1369,6 +1372,57 @@
     renderPostDocs();
   }
 
+  /* ---------- Confirmación de lectura ---------- */
+  const team = () => state.users.filter(u => u.role === 'comercial');
+  function readBtnHTML(id) {
+    const on = state.myReads.has(id);
+    return `<button type="button" class="read-btn" data-read="${esc(id)}" aria-pressed="${on}" title="${on ? 'Pulsa para desmarcar' : 'Avisa al administrador de que lo has leído'}">`
+      + `<span aria-hidden="true">${on ? '✅' : '👍'}</span> ${on ? 'Leído' : 'Marcar como leído'}</button>`;
+  }
+  function readsBtnHTML(id) {
+    const t = team(); if (!t.length) return '';
+    const ids = new Set(t.map(u => u.id));
+    const n = (state.readMap[id] || []).filter(u => ids.has(u)).length;
+    return `<button type="button" class="read-btn read-btn--count${n === t.length ? ' is-all' : ''}" data-reads="${esc(id)}" title="Ver quién lo ha leído">👍 ${n}/${t.length} han leído</button>`;
+  }
+  async function toggleRead(id) {
+    const on = !state.myReads.has(id);
+    const swap = () => { const b = $(`[data-read="${CSS.escape(id)}"]`); if (b) b.outerHTML = readBtnHTML(id); };
+    on ? state.myReads.add(id) : state.myReads.delete(id);
+    swap();
+    try {
+      await api(on ? 'POST' : 'DELETE', `news/${encodeURIComponent(id)}/read`);
+      if (on) toast('Marcado como leído');
+    } catch (e) {
+      on ? state.myReads.delete(id) : state.myReads.add(id);
+      swap(); fail(e);
+    }
+  }
+  async function openReads(id) {
+    const p = state.posts.find(x => x.id === id); if (!p) return;
+    const dlgEl = $('#readsDialog');
+    $('#readsTitle').textContent = p.title;
+    $('#readsSub').textContent = '';
+    $('#readsList').innerHTML = '<li class="sys">Cargando…</li>';
+    if (!dlgEl.open) dlgEl.showModal();
+    try {
+      const rows = await api('GET', `news/${encodeURIComponent(id)}/reads`);
+      const when = new Map(rows.map(r => [r.userId, r.t]));
+      const t = team(), done = t.filter(u => when.has(u.id)), pending = t.filter(u => !when.has(u.id));
+      state.readMap[id] = rows.map(r => r.userId);
+      const btn = $(`[data-reads="${CSS.escape(id)}"]`); if (btn) btn.outerHTML = readsBtnHTML(id);
+      $('#readsSub').textContent = `${done.length} de ${t.length} han leído`;
+      $('#readsList').innerHTML = !t.length ? '<li class="sys">Todavía no hay comerciales.</li>'
+        : pending.map(u => `<li class="reads__row is-pending"><span aria-hidden="true">⏳</span> <strong>${esc(u.name)}</strong><small>Pendiente</small></li>`).join('')
+        + done.map(u => `<li class="reads__row is-done"><span aria-hidden="true">✅</span> <strong>${esc(u.name)}</strong><small>${when.get(u.id) ? fmtDT(when.get(u.id)) : ''}</small></li>`).join('');
+    } catch (e) { dlgEl.close(); fail(e); }
+  }
+  function bindReads() {
+    const dlgEl = $('#readsDialog');
+    $('#readsClose').addEventListener('click', () => dlgEl.close());
+    dlgEl.addEventListener('click', e => { if (e.target === dlgEl) dlgEl.close(); });
+  }
+
   function postHTML(p) {
     const edited = p.updatedAt && p.updatedAt !== p.createdAt;
     return `<article class="post post--${esc(p.category)}${p.pinned ? ' is-pinned' : ''}">
@@ -1382,7 +1436,9 @@
       <div class="post__body">${richText(p.body)}</div>
       ${postDocsHTML(p)}
       <footer class="post__foot"><small>Publicado por ${esc(p.authorName || 'Admin')}</small>
-        ${isAdmin() ? `<button type="button" class="btn btn--ghost btn--sm" data-edit="${esc(p.id)}">Editar</button>` : ''}</footer>
+        <span class="post__actions">${isAdmin()
+          ? readsBtnHTML(p.id) + `<button type="button" class="btn btn--ghost btn--sm" data-edit="${esc(p.id)}">Editar</button>`
+          : readBtnHTML(p.id)}</span></footer>
     </article>`;
   }
 
@@ -2764,6 +2820,8 @@
     $('#newPost').addEventListener('click', () => openPost(null));
     $('#newsList').addEventListener('click', e => {
       const du = e.target.closest('[data-doc-url]'); if (du) { openDocFile(du.dataset.docUrl, du.dataset.docName, du.dataset.docType); return; }
+      const rd = e.target.closest('[data-read]'); if (rd) { toggleRead(rd.dataset.read); return; }
+      const rs = e.target.closest('[data-reads]'); if (rs) { openReads(rs.dataset.reads); return; }
       const b = e.target.closest('[data-edit]'); if (b) openPost(b.dataset.edit);
     });
     $('#newsChips').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { state.newsFilter = b.dataset.cat; renderNews(); } });
@@ -2819,6 +2877,7 @@
     bindPay();
     bindTeam();
     bindCatalog();
+    bindReads();
     bindProfile();
     bindReassign();
     bindConfirm();

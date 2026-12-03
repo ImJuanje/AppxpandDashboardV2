@@ -775,3 +775,16 @@ dialog::backdrop { background: rgba(11, 27, 58, .55); backdrop-filter: blur(3px)
   .cat-cell--name { grid-column: auto; }
   .cat-zones { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 }
+
+
+/* ---------- Confirmación de lectura en el tablón ---------- */
+.post__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.read-btn { font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; padding: 7px 14px; min-height: 36px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); display: inline-flex; align-items: center; gap: 6px; }
+.read-btn:hover { border-color: var(--primary); }
+.read-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.read-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #05322a; }
+.read-btn--count.is-all { background: var(--accent); border-color: var(--accent); color: #05322a; }
+.reads-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.reads__row { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.reads__row small { margin-left: auto; color: var(--muted, #5b6b86); }
+.reads__row.is-pending strong { color: var(--ink); }
