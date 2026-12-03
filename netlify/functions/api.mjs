@@ -739,6 +739,35 @@ async function updatePost(req, id, db) {
   return json(p);
 }
 
+/* ---------- Confirmación de lectura del tablón ----------
+   Una clave por comercial y publicación (nr/<post>/<usuario>) para que dos personas
+   marcando a la vez no se pisen. El sync solo lista claves; las fechas se piden aparte. */
+async function readKeys(db) {
+  const { blobs } = await db.list({ prefix: 'nr/' });
+  return blobs.map(b => b.key.split('/')).filter(k => k.length === 3).map(([, pid, uid]) => ({ pid, uid }));
+}
+function readsFor(keys, user, admin) {
+  if (admin) {                                   // admin: { publicación: [comerciales que la han leído] }
+    const out = {};
+    for (const { pid, uid } of keys) (out[pid] || (out[pid] = [])).push(uid);
+    return out;
+  }
+  return keys.filter(k => k.uid === user.id).map(k => k.pid);   // comercial: solo las suyas
+}
+async function setRead(db, user, postId, on) {
+  if (isAdmin(user)) throw new HttpError(400, 'El administrador no confirma lecturas.');
+  await getPostOr404(db, postId);
+  const key = `nr/${postId}/${user.id}`;
+  if (on) { if (!(await db.get(key, { type: 'json' }))) await db.setJSON(key, { t: now() }); }
+  else await db.delete(key);
+  return json({ ok: true, read: on });
+}
+async function postReads(db, postId) {
+  await getPostOr404(db, postId);
+  const { blobs } = await db.list({ prefix: `nr/${postId}/` });
+  return json(await Promise.all(blobs.map(async b => ({ userId: b.key.split('/')[2], t: ((await db.get(b.key, { type: 'json' })) || {}).t || '' }))));
+}
+
 /* ---------- Documentos: adjuntos de AppXnews y galería del Centro comercial ----------
    Los archivos se guardan tal cual en Netlify Blobs («nf/<id>» los de las publicaciones, «df/<id>» los de la galería).
    Su ficha (nombre, tipo, tamaño…) va aparte: dentro de la publicación (post.docs) o en «d/<id>». Así /api/sync
@@ -1559,18 +1588,20 @@ export default async (req, ctx) => {
     if (res === 'sync' && m === 'GET') {
       const settings = await getSettings(db);
       const wantRanking = admin || settings.showRanking;
-      const [users, clients, posts, kb, docs] = await Promise.all([
+      const [users, clients, posts, kb, docs, rkeys] = await Promise.all([
         wantRanking ? listUsers(db) : [],
         allClients(db),
         allPosts(db),
         loadKb(db),
-        allDocs(db)
+        allDocs(db),
+        readKeys(db)
       ]);
       return json({
         user,
         users: admin ? [ADMIN, ...users] : [user],
         clients: admin ? clients : clients.filter(c => c.owner === user.id),
         posts,
+        reads: readsFor(rkeys, user, admin),
         kb,
         docs,
         settings,
@@ -1598,9 +1629,14 @@ export default async (req, ctx) => {
         needAdmin();
         const cur = await getPostOr404(db, id);
         await Promise.all((cur.docs || []).map(d => db.delete('nf/' + d.id)));
+        const rd = await db.list({ prefix: `nr/${id}/` });
+        await Promise.all(rd.blobs.map(b => db.delete(b.key)));
         await db.delete('n/' + id);
         return json({ ok: true });
       }
+      // confirmación de lectura: cada comercial marca la suya; el admin consulta quién la ha leído
+      if (id && sub === 'read' && !sub2 && (m === 'POST' || m === 'DELETE')) return await setRead(db, user, id, m === 'POST');
+      if (id && sub === 'reads' && !sub2 && m === 'GET') { needAdmin(); return await postReads(db, id); }
       // adjuntos: los ve cualquier usuario; solo el admin los sube o quita
       if (id && sub === 'files' && !sub2 && m === 'POST') { needAdmin(); return await addPostFile(req, id, db); }
       if (id && sub === 'files' && sub2 && m === 'GET') return await postFile(id, sub2, db);
