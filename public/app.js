@@ -2004,6 +2004,7 @@
     updatePriceHints();
     $('#formError').hidden = true;
     $('#dlgDelete').hidden = !c;
+    $('#dlgProposal').hidden = !(c && isAdmin());
     $('#logSection').hidden = !c;
     $('#logInput').value = '';
     const q = $('#dlgQuick');
@@ -2013,6 +2014,22 @@
 
     if (!dlg().open) dlg().showModal();
     if (!c) $('#cBusiness').focus();
+  }
+
+  // Solo administradores: lleva los datos de la ficha (con lo que haya en el formulario) al generador de propuestas
+  function openProposal() {
+    if (!isAdmin() || !state.editingId) return;
+    const business = $('#cBusiness').value.trim();
+    if (!business) { toast('Pon el nombre del negocio antes de generar la propuesta.'); return; }
+    const seed = {
+      t: Date.now(), id: state.editingId, business,
+      contact: $('#cContact').value.trim(), phone: $('#cPhone').value.trim(), email: $('#cEmail').value.trim(),
+      type: $('#cType').value, service: $('#cService').value, city: $('#cCity').value,
+      value: Number($('#cValue').value) || 0, pack: Number($('#cPack').value) || 0, packValue: Number($('#cPackValue').value) || 0,
+      notes: $('#cNotes').value.trim()
+    };
+    try { localStorage.setItem('axp:seed', JSON.stringify(seed)); } catch { toast('El navegador no permite guardar los datos para la propuesta.'); return; }
+    if (!window.open('/propuestas.html', '_blank')) toast('El navegador ha bloqueado la nueva pestaña. Permite ventanas emergentes e inténtalo de nuevo.');
   }
 
   function renderLog(c) {
@@ -2869,6 +2886,7 @@
     $('#dlgClose').addEventListener('click', closeDialog);
     $('#dlgCancel').addEventListener('click', closeDialog);
     $('#dlgDelete').addEventListener('click', deleteClient);
+    $('#dlgProposal').addEventListener('click', openProposal);
     $('#logAdd').addEventListener('click', addNote);
     $('#logInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addNote(); } });
     dlg().addEventListener('click', e => { if (e.target === dlg()) closeDialog(); });
