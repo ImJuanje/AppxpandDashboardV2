@@ -1585,6 +1585,8 @@ export default async (req, ctx) => {
     const admin = isAdmin(user);
     const needAdmin = () => { if (!admin) throw new HttpError(403, 'Solo el administrador puede hacer esto.'); };
 
+    if (res === 'me' && m === 'GET') return json({ user });
+
     if (res === 'sync' && m === 'GET') {
       const settings = await getSettings(db);
       const wantRanking = admin || settings.showRanking;
